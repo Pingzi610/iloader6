@@ -9,6 +9,8 @@
 #define IMAGE_LOADADDR          0x80000000
 #define IMAGE_HUGECHUNK         0x3000000
 
+#define breakpoint1_ADDR        (0x190E4 + 1) /* ResolvePathToCatalogEntry */ 
+
 #define wait_for_event_ADDR     (0x00814) /* actually it will just get into a loop */
 #define hugechunk_ADDR          (0x00CC2 + 1)
 #define gpio_pin_state_ADDR     (0x03024 + 1)
@@ -39,6 +41,21 @@
 #define bcopy_ADDR              (0x331BC)
 #define decompress_lzss_ADDR    (0x24C38 + 1)
 
+
+void NAKED
+my_breakpoint1(void)
+{
+#ifdef __arm__
+    __asm volatile (
+        /* debug */
+        BCALL(my_breakpoint1_helper)
+        /* replacement insn */
+        "ldrb r0, [r6], #0x1;"
+        /* return */
+        "bx lr;"
+    );
+#endif /* __arm__ */
+}
 
 void
 my_adjust_stack(void)
@@ -127,11 +144,11 @@ if (1) {
             if (nettoyeur_sz > 216) memcpy(buffer, nettoyeur + 216, nettoyeur_sz - 216);
             PUT_WORD_BE(buffer, 32, NODE_SIZE);                 /* BTHeaderRec::nodeSize */
             PUT_DWORD_BE(buffer, 36, TOTAL_NODES);              /* BTHeaderRec::totalNodes */
-            PUT_DWORD_BE(buffer, 16, 0xF00);                    /* BTHeaderRec::rootNode (must be big, but LSB must be zero) */
+            PUT_DWORD_BE(buffer, 16, 0x500);                    /* BTHeaderRec::rootNode (must be big, but LSB must be zero) */
             //PUT_WORD_LE(buffer, 20, 0);                         /* must be zero (see above) */
             PUT_WORD_LE(buffer, 14, 0);                         /* must be zero, to allow r9 to grow */
-            //PUT_DWORD_LE(buffer, 46, (uintptr_t)image + 0x45BF0);                       /* *r2 = r4 */
-            //PUT_DWORD_LE(buffer, 0x45BF0 + 4 - 0x45BA4, (NODE_SIZE + 0x20) >> 5);       /* *(r0 + 4) = r9 */
+            //PUT_DWORD_LE(buffer, 46, (uintptr_t)image + 0x45BF0);                       /* *r4 = r10 */
+            //PUT_DWORD_LE(buffer, 0x45BF0 + 4 - 0x45BA4, (NODE_SIZE + 0x20) >> 5);       /* *(r0 + 4) = r1 */
             //PUT_DWORD_LE(buffer, 0x45BF0 + 0x20 - 0x45BA4, (uintptr_t)image + 0x45C19); /* r2 (code exec) */
             //PUT_DWORD_LE(buffer, 0x45BF0 + 0x24 - 0x45BA4, (uintptr_t)image + 0x45CB0); /* r3 -> lr */
 #if 0
@@ -190,17 +207,17 @@ if (1) {
                 lseek(rfd, oldpos, SEEK_SET);
                 read(rfd, buffer, length);
                 oldpos = 0;
-#if 1
+#if 0
                 if (seq == 1 * 3 + 1) {
                     PUT_DWORD_BE(buffer, 32, 0x10000);
                     break;
                 }
-#elif 1 
+#elif 0 
                 if (seq == 2 * 3 + 1) {
                     PUT_DWORD_BE(buffer, 44, 0x10000);
                     break;
                 }
-#elif 1 
+#elif 0 
                 if (seq == 3 * 3 + 1) {
                     PUT_DWORD_BE(buffer, 44, 0x10000);
                     break;
@@ -580,6 +597,12 @@ dispatch(int signum, void *si_addr, _STRUCT_ARM_THREAD_STATE *tctx)
                     my_adjust_environ();
                     tctx->__pc = tctx->__lr;
                     return 0;
+                case breakpoint1_ADDR:
+                    my_breakpoint1_helper(tctx->__r[0], tctx->__r[1], tctx->__r[2], tctx->__r[3], tctx->__sp, tctx->__lr);
+                    tctx->__r[0] = *(unsigned char *)tctx->__r[6]; /* XXX Why two breakpoints? */
+		            tctx->__r[6] += 1;
+		            tctx->__pc += 4;
+		    return 0;
             }
         }
     }

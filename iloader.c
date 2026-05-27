@@ -305,6 +305,15 @@ main(int argc, char **argv)
     HOOK(adjust_stack, my_adjust_stack);
     HOOK(adjust_environ, my_adjust_environ);
 
+    /* add breakpoints */
+    BKPT(breakpoint1, my_breakpoint1, 0x1C8);
+
+    //*(uint32_t *)(image + fuck1_ADDR - 1) = make_bl(0, fuck1_ADDR - 1, 0x1B0);
+    //*(uint16_t *)(image + 0x1B0) = INSNT_LDR_R_PC(9, 0);
+    //*(uint16_t *)(image + 0x1B2) = INSNT_ILLEGAL;
+    //*(uint16_t *)(image + 0x1B2) = INSNT_BX_R(12);
+    //*(func_t *)(image + 0x1B4) = fuck1;
+
     dumpfile("DUMP");
 
     rv = mprotect(image, IMAGE_TEXT_END - IMAGE_START, PROT_READ | PROT_EXEC);
